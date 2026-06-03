@@ -5,6 +5,7 @@ import { useDisclosure } from '@mantine/hooks';
 import type { Ticket } from '@/components/TriageCard';
 import TriageTable from '@/components/TriageTable';
 import NewTicketModal from '@/components/NewTicketModal';
+import RulesModal from '@/components/RulesModal';
 
 const PRIORITY_ORDER: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 type QueueView = 'all' | 'pending' | 'approved';
@@ -16,6 +17,9 @@ export default function Home() {
   const [filterPriority, setFilterPriority] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [opened, { open, close }] = useDisclosure(false);
+  const [rulesOpened, { open: openRules, close: closeRules }] = useDisclosure(false);
+  const [rules, setRules] = useState<Array<{ _id: string; ruleText: string; feedback: string; createdAt: string }>>([]);
+  const [rulesLoading, setRulesLoading] = useState(false);
 
   useEffect(() => {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
@@ -26,8 +30,28 @@ export default function Home() {
       .finally(() => setLoading(false));
   }, []);
 
+  async function fetchRules() {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    setRulesLoading(true);
+    try {
+      const response = await fetch(`${apiUrl}/api/triage/rules`);
+      const data = await response.json();
+      setRules(Array.isArray(data) ? data : []);
+      openRules();
+    } catch (error) {
+      console.error('Failed to fetch rules:', error);
+    } finally {
+      setRulesLoading(false);
+    }
+  }
+
   function handleUpdate(id: string, updates: Partial<Ticket>) {
-    setTickets((prev) => prev.map((t) => (t._id === id ? { ...t, ...updates } : t)));
+    // If the update indicates a deletion (status: 'deleted'), remove the ticket from the list
+    if (updates.status === 'deleted') {
+      setTickets((prev) => prev.filter((t) => t._id !== id));
+    } else {
+      setTickets((prev) => prev.map((t) => (t._id === id ? { ...t, ...updates } : t)));
+    }
   }
 
   function handleCreated(ticket: Ticket) {
@@ -133,6 +157,13 @@ export default function Home() {
             <span className="main-title-count">· {visible.length}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              className="btn btn-primary"
+              onClick={fetchRules}
+              disabled={rulesLoading}
+            >
+              Rules
+            </button>
             <button className="btn btn-primary" onClick={open}>
               + New ticket
             </button>
@@ -146,6 +177,7 @@ export default function Home() {
         )}
       </div>
 
+      <RulesModal opened={rulesOpened} onClose={closeRules} rules={rules} />
       <NewTicketModal opened={opened} onClose={close} onCreated={handleCreated} />
     </div>
   );

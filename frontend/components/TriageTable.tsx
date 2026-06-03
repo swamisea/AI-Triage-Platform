@@ -62,7 +62,8 @@ function DataRow({ ticket, isExpanded, onExpand, onUpdate }: DataRowProps) {
   async function requeue() {
     setLoading(true);
     try {
-      const res = await fetch(`/api/tickets/${ticket._id}`, {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'pending' }),
@@ -140,7 +141,8 @@ function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
   async function patch(status: string) {
     setLoading(true);
     try {
-      const res = await fetch(`/api/tickets/${ticket._id}`, {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, draft_reply: draft, suggested_owner: owner }),
@@ -161,9 +163,36 @@ function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
     }
   }
 
+  async function deleteTicket() {
+    setLoading(true);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) throw new Error();
+      onUpdate(ticket._id, { status: 'deleted' } as Partial<Ticket>);
+      onCollapse();
+      notifications.show({ message: 'Ticket deleted', color: 'teal', autoClose: 2500 });
+    } catch {
+      notifications.show({ message: 'Failed to delete ticket', color: 'red' });
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <tr className="expand-row">
       <td colSpan={6}>
+        <div style={{ borderTop: '1px solid var(--line-soft)', gridTemplateColumns: '1fr', gap: '20px', padding: '14px 20px 16px', display: 'grid' }}>
+          <div>
+            <div className="expand-row-label">Message</div>
+            <div style={{ whiteSpace: 'pre-wrap', wordWrap: 'break-word', padding: '8px 12px', backgroundColor: 'var(--panel-2)', borderRadius: '4px', fontSize: '13px', lineHeight: '1.5', border: '1px solid var(--line)' }}>
+              {ticket.body}
+            </div>
+          </div>
+        </div>
         <div className="expand-inner">
           <div className="expand-meta">
             <div>
@@ -217,6 +246,14 @@ function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
               </button>
               <button
                 className="btn btn-ghost"
+                disabled={loading}
+                onClick={deleteTicket}
+                style={{ color: '#e03131' }}
+              >
+                Delete
+              </button>
+              <button
+                className="btn btn-ghost"
                 style={{ marginLeft: 'auto', fontSize: 12 }}
                 onClick={() => setFeedbackOpen((o) => !o)}
               >
@@ -247,7 +284,8 @@ function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
                       onClick={async () => {
                         setFeedbackLoading(true);
                         try {
-                          const res = await fetch('/api/triage/feedback', {
+                          const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+                          const res = await fetch(`${apiUrl}/api/triage/feedback`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({

@@ -66,7 +66,27 @@ export async function PATCH(req: Request, res: Response) {
   }
 }
 
+export async function DELETE(req: Request, res: Response) {
+  try {
+    const { id } = req.params;
+
+    await connectDB();
+
+    const ticket = await Ticket.findByIdAndDelete(id);
+
+    if (!ticket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/tickets/:id error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 router.get('/', GET);
 router.patch('/:id', PATCH);
+router.delete('/:id', DELETE);
 
 export default router;

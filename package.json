@@ -1,0 +1,14 @@
+{
+  "name": "brightwheel-triage",
+  "private": true,
+  "scripts": {
+    "install": "npm install --prefix frontend && npm install --prefix backend",
+    "dev": "bash ./start-dev.sh",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "dev:backend": "npm run dev --prefix backend",
+    "build": "npm run build --prefix frontend && npm run build --prefix backend",
+    "start": "bash ./start-dev.sh",
+    "seed": "npm run seed --prefix backend",
+    "test": "npm test --prefix frontend && npm test --prefix backend"
+  }
+}

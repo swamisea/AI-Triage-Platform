@@ -17,7 +17,7 @@ export interface Ticket {
   priority_reason: string;
   suggested_owner: string;
   draft_reply: string;
-  status: 'pending' | 'approved' | 'edited' | 'reassigned';
+  status: 'pending' | 'approved' | 'edited' | 'reassigned' | 'deleted';
 }
 
 interface TriageCardProps {
@@ -75,6 +75,25 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
     }
   }
 
+  async function deleteTicket() {
+    setLoading(true);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) throw new Error('Delete failed');
+      // Notify parent with deleted flag so it can remove the card
+      onUpdate(ticket._id, { status: 'deleted' } as Partial<Ticket>);
+      notifications.show({ message: 'Ticket deleted', color: 'teal', autoClose: 2500 });
+    } catch {
+      notifications.show({ message: 'Failed to delete ticket', color: 'red' });
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // Approved / resolved — collapse to dim row
   if (!isPending) {
     return (
@@ -114,6 +133,14 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
       {/* Expanded detail */}
       <div className="card-detail">
         <div className="detail-inner">
+          {/* Message body */}
+          <div className="meta-row">
+            <span className="meta-key">Message</span>
+            <div style={{ whiteSpace: 'pre-wrap', wordWrap: 'break-word', padding: '8px 12px', backgroundColor: 'var(--panel-2)', borderRadius: '4px', fontSize: '13px', lineHeight: '1.5' }}>
+              {ticket.body}
+            </div>
+          </div>
+
           {/* Signals */}
           <div className="meta-row">
             <span className="meta-key">Signals</span>
@@ -171,6 +198,16 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
             >
               Dismiss
             </button>
+            {isPending && (
+              <button
+                className="btn btn-ghost"
+                disabled={loading}
+                onClick={deleteTicket}
+                style={{ color: '#e03131' }}
+              >
+                Delete
+              </button>
+            )}
             <button
               className="btn btn-ghost"
               style={{ marginLeft: 'auto', fontSize: 12 }}

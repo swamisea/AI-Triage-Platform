@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.GET = GET;
 exports.PATCH = PATCH;
+exports.DELETE = DELETE;
 const express_1 = require("express");
 const db_1 = require("../lib/db");
 const Ticket_1 = __importDefault(require("../models/Ticket"));
@@ -60,6 +61,22 @@ async function PATCH(req, res) {
         return res.status(500).json({ error: 'Internal server error' });
     }
 }
+async function DELETE(req, res) {
+    try {
+        const { id } = req.params;
+        await (0, db_1.connectDB)();
+        const ticket = await Ticket_1.default.findByIdAndDelete(id);
+        if (!ticket) {
+            return res.status(404).json({ error: 'Ticket not found' });
+        }
+        return res.status(200).json({ success: true });
+    }
+    catch (err) {
+        console.error('DELETE /api/tickets/:id error:', err);
+        return res.status(500).json({ error: 'Internal server error' });
+    }
+}
 router.get('/', GET);
 router.patch('/:id', PATCH);
+router.delete('/:id', DELETE);
 exports.default = router;
