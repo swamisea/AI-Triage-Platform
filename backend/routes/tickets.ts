@@ -17,10 +17,12 @@ export async function GET(req: Request, res: Response) {
 
     const status = req.query.status as string | undefined;
     const category = req.query.category as string | undefined;
+    const assigned_to = req.query.assigned_to as string | undefined;
 
     const filter: Record<string, string> = {};
     if (status) filter.status = status;
     if (category) filter.category = category;
+    if (assigned_to) filter.assigned_to = assigned_to;
 
     const tickets = await Ticket.find(filter).sort({ received_at: 1 }).lean();
 
@@ -41,7 +43,7 @@ export async function PATCH(req: Request, res: Response) {
   try {
     const { id } = req.params;
     const body = req.body;
-    const { status, draft_reply, suggested_owner } = body;
+    const { status, draft_reply, suggested_owner, assigned_to } = body;
 
     if (!status) {
       return res.status(400).json({ error: 'status is required' });
@@ -52,16 +54,20 @@ export async function PATCH(req: Request, res: Response) {
     const update: Record<string, string | Date> = { status, updated_at: new Date() };
     if (draft_reply !== undefined) update.draft_reply = draft_reply;
     if (suggested_owner !== undefined) update.suggested_owner = suggested_owner;
+    if (assigned_to !== undefined) update.assigned_to = assigned_to;
 
-    const ticket = await Ticket.findByIdAndUpdate(id, update, { new: true }).lean();
+    const ticket = await Ticket.findByIdAndUpdate(id, update, { new: true, runValidators: true }).lean();
 
     if (!ticket) {
       return res.status(404).json({ error: 'Ticket not found' });
     }
 
     return res.status(200).json(ticket);
-  } catch (err) {
+  } catch (err: any) {
     console.error('PATCH /api/tickets/:id error:', err);
+    if (err.name === 'ValidationError') {
+      return res.status(400).json({ error: err.message || 'Validation failed' });
+    }
     return res.status(500).json({ error: 'Internal server error' });
   }
 }

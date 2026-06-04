@@ -11,6 +11,7 @@ const tickets_triage_1 = require("../routes/tickets-triage");
 const triage_feedback_1 = require("../routes/triage-feedback");
 const tickets_1 = require("../routes/tickets");
 const rules_1 = require("../routes/rules");
+const auth_1 = require("../routes/auth");
 const app = (0, express_1.default)();
 app.use((0, cors_1.default)());
 app.use(express_1.default.json());
@@ -28,6 +29,7 @@ app.get('/health', (req, res) => {
     console.error('MongoDB connection failed:', err);
 });
 // API Routes
+app.post('/api/auth/login', auth_1.POST);
 app.post('/api/tickets/triage', tickets_triage_1.POST);
 app.post('/api/triage/feedback', triage_feedback_1.POST);
 app.get('/api/tickets', tickets_1.GET);

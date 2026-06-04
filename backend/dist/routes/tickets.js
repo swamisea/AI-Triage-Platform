@@ -21,11 +21,14 @@ async function GET(req, res) {
         await (0, db_1.connectDB)();
         const status = req.query.status;
         const category = req.query.category;
+        const assigned_to = req.query.assigned_to;
         const filter = {};
         if (status)
             filter.status = status;
         if (category)
             filter.category = category;
+        if (assigned_to)
+            filter.assigned_to = assigned_to;
         const tickets = await Ticket_1.default.find(filter).sort({ received_at: 1 }).lean();
         const sorted = tickets.sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 4) - (PRIORITY_ORDER[b.priority] ?? 4) ||
             new Date(a.received_at).getTime() - new Date(b.received_at).getTime());
@@ -40,7 +43,7 @@ async function PATCH(req, res) {
     try {
         const { id } = req.params;
         const body = req.body;
-        const { status, draft_reply, suggested_owner } = body;
+        const { status, draft_reply, suggested_owner, assigned_to } = body;
         if (!status) {
             return res.status(400).json({ error: 'status is required' });
         }
@@ -50,7 +53,9 @@ async function PATCH(req, res) {
             update.draft_reply = draft_reply;
         if (suggested_owner !== undefined)
             update.suggested_owner = suggested_owner;
-        const ticket = await Ticket_1.default.findByIdAndUpdate(id, update, { new: true }).lean();
+        if (assigned_to !== undefined)
+            update.assigned_to = assigned_to;
+        const ticket = await Ticket_1.default.findByIdAndUpdate(id, update, { new: true, runValidators: true }).lean();
         if (!ticket) {
             return res.status(404).json({ error: 'Ticket not found' });
         }
@@ -58,6 +63,9 @@ async function PATCH(req, res) {
     }
     catch (err) {
         console.error('PATCH /api/tickets/:id error:', err);
+        if (err.name === 'ValidationError') {
+            return res.status(400).json({ error: err.message || 'Validation failed' });
+        }
         return res.status(500).json({ error: 'Internal server error' });
     }
 }

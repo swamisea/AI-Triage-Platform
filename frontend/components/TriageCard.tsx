@@ -17,7 +17,8 @@ export interface Ticket {
   priority_reason: string;
   suggested_owner: string;
   draft_reply: string;
-  status: 'pending' | 'approved' | 'edited' | 'reassigned' | 'deleted';
+  status: 'open' | 'in_progress' | 'closed';
+  assigned_to?: string;
 }
 
 interface TriageCardProps {
@@ -28,6 +29,7 @@ interface TriageCardProps {
 }
 
 const OWNER_OPTIONS = ['Onboarding Specialist', 'Technical Support', 'Manager', 'Wrong Team'];
+const EMPLOYEE_NAMES = ['Sarah Johnson', 'Michael Chen', 'Emma Rodriguez'];
 
 function timeAgo(dateStr: string): string {
   const ms = Date.now() - new Date(dateStr).getTime();
@@ -46,32 +48,72 @@ function priorityLabel(p: string): string {
 export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: TriageCardProps) {
   const [draft, setDraft] = useState(ticket.draft_reply);
   const [owner, setOwner] = useState(ticket.suggested_owner);
+  const [status, setStatus] = useState(ticket.status);
+  const [assigned, setAssigned] = useState(ticket.assigned_to || '');
   const [loading, setLoading] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [synthesizedRule, setSynthesizedRule] = useState<string | null>(null);
 
-  const isPending = ticket.status === 'pending';
+  const isActive = ticket.status === 'open' || ticket.status === 'in_progress';
   const pClass = ticket.priority.toLowerCase();
 
-  async function patch(status: string) {
+  async function patch(newStatus: string) {
     setLoading(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, draft_reply: draft, suggested_owner: owner }),
+        body: JSON.stringify({ status: newStatus, draft_reply: draft, suggested_owner: owner, assigned_to: assigned || null }),
       });
       if (!res.ok) throw new Error('Update failed');
       const updated = await res.json();
       onUpdate(ticket._id, updated);
-      notifications.show({ message: `Ticket ${status}`, color: 'teal', autoClose: 2500 });
+      notifications.show({ message: `Ticket ${newStatus}`, color: 'teal', autoClose: 2500 });
     } catch {
       notifications.show({ message: 'Failed to update ticket', color: 'red' });
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function updateTicketStatus(newStatus: 'open' | 'in_progress' | 'closed') {
+    setStatus(newStatus);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus, draft_reply: draft, suggested_owner: owner, assigned_to: assigned || null }),
+      });
+      if (!res.ok) throw new Error('Update failed');
+      const updated = await res.json();
+      onUpdate(ticket._id, updated);
+      notifications.show({ message: `Status updated to ${newStatus}`, color: 'teal', autoClose: 2500 });
+    } catch {
+      notifications.show({ message: 'Failed to update status', color: 'red' });
+      setStatus(ticket.status);
+    }
+  }
+
+  async function updateAssignedTo(newAssigned: string) {
+    setAssigned(newAssigned);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: status, draft_reply: draft, suggested_owner: owner, assigned_to: newAssigned || null }),
+      });
+      if (!res.ok) throw new Error('Update failed');
+      const updated = await res.json();
+      onUpdate(ticket._id, updated);
+      notifications.show({ message: 'Assignee updated', color: 'teal', autoClose: 2500 });
+    } catch {
+      notifications.show({ message: 'Failed to update assignee', color: 'red' });
+      setAssigned(ticket.assigned_to || '');
     }
   }
 
@@ -84,8 +126,7 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
         headers: { 'Content-Type': 'application/json' },
       });
       if (!res.ok) throw new Error('Delete failed');
-      // Notify parent with deleted flag so it can remove the card
-      onUpdate(ticket._id, { status: 'deleted' } as Partial<Ticket>);
+      onUpdate(ticket._id, { _deleted: true } as Partial<Ticket>);
       notifications.show({ message: 'Ticket deleted', color: 'teal', autoClose: 2500 });
     } catch {
       notifications.show({ message: 'Failed to delete ticket', color: 'red' });
@@ -94,8 +135,8 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
     }
   }
 
-  // Approved / resolved — collapse to dim row
-  if (!isPending) {
+  // Closed tickets — collapse to dim row
+  if (!isActive) {
     return (
       <div className="approved-card">
         <div className="approved-row">
@@ -104,6 +145,9 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               <span className={`badge badge-${pClass}`} style={{ marginRight: 5 }}>
                 {priorityLabel(ticket.priority)}
+              </span>
+              <span className="badge" style={{ background: '#f1f3f5', color: '#495057', marginRight: 5 }}>
+                Closed
               </span>
               {ticket.category} · {ticket.sender_name} — {ticket.sender_email}
             </span>
@@ -121,10 +165,18 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
         <div className="summary-badges">
           <span className={`badge badge-${pClass}`}>{priorityLabel(ticket.priority)}</span>
           <span className="badge badge-cat">{ticket.category}</span>
+          <span className="badge" style={{ background: status === 'in_progress' ? '#fff3bf' : status === 'open' ? '#e7f5ff' : '#f1f3f5', color: status === 'in_progress' ? '#856404' : status === 'open' ? '#004085' : '#495057' }}>
+            {status === 'in_progress' ? 'In Progress' : status === 'open' ? 'Open' : 'Closed'}
+          </span>
         </div>
         <div className="summary-info">
           <div className="summary-sender">{ticket.sender_name} — {ticket.sender_email}</div>
           <div className="summary-subject">&ldquo;{ticket.subject}&rdquo;</div>
+          {ticket.assigned_to && (
+            <div className="summary-assigned" style={{ fontSize: '12px', color: 'var(--ink-3)', marginTop: '2px' }}>
+              Assigned to: {ticket.assigned_to}
+            </div>
+          )}
         </div>
         <span className="summary-time">{timeAgo(ticket.received_at)}</span>
         <span className="chevron">&#9660;</span>
@@ -139,6 +191,35 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
             <div style={{ whiteSpace: 'pre-wrap', wordWrap: 'break-word', padding: '8px 12px', backgroundColor: 'var(--panel-2)', borderRadius: '4px', fontSize: '13px', lineHeight: '1.5' }}>
               {ticket.body}
             </div>
+          </div>
+
+          {/* Status */}
+          <div className="meta-row">
+            <span className="meta-key">Status</span>
+            <select
+              className="owner-select"
+              value={status}
+              onChange={(e) => updateTicketStatus(e.target.value as 'open' | 'in_progress' | 'closed')}
+            >
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+
+          {/* Assigned to */}
+          <div className="meta-row">
+            <span className="meta-key">Assigned to</span>
+            <select
+              className="owner-select"
+              value={assigned}
+              onChange={(e) => updateAssignedTo(e.target.value)}
+            >
+              <option value="">— Unassigned —</option>
+              {EMPLOYEE_NAMES.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
           </div>
 
           {/* Signals */}
@@ -187,18 +268,18 @@ export default function TriageCard({ ticket, expanded, onToggle, onUpdate }: Tri
             <button
               className="btn btn-approve btn-sm"
               disabled={loading}
-              onClick={() => patch('approved')}
+              onClick={() => patch('closed')}
             >
               ✓ Approve &amp; send
             </button>
             <button
               className="btn btn-ghost"
               disabled={loading}
-              onClick={() => patch('approved')}
+              onClick={() => patch('closed')}
             >
               Dismiss
             </button>
-            {isPending && (
+            {isActive && (
               <button
                 className="btn btn-ghost"
                 disabled={loading}

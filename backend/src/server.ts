@@ -6,6 +6,7 @@ import { POST as ticketsPOST } from '../routes/tickets-triage';
 import { POST as feedbackPOST } from '../routes/triage-feedback';
 import { GET as ticketsGET, PATCH as ticketsPATCH, DELETE as ticketsDELETE } from '../routes/tickets';
 import { GET as rulesGET, POST as rulesPOST, PATCH as rulesPATCH, DELETE as rulesDELETE } from '../routes/rules';
+import { POST as loginPOST } from '../routes/auth';
 
 const app = express();
 app.use(cors());
@@ -28,6 +29,7 @@ connectDB()
   });
 
 // API Routes
+app.post('/api/auth/login', loginPOST);
 app.post('/api/tickets/triage', ticketsPOST);
 app.post('/api/triage/feedback', feedbackPOST);
 app.get('/api/tickets', ticketsGET);

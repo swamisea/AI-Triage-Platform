@@ -1,9 +1,57 @@
 import { Router, Request, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { connectDB } from '../lib/db';
 import Ticket from '../models/Ticket';
 import { triageMessage } from '../lib/triage';
 
 const router = Router();
+
+interface User {
+  id: string;
+  fullName: string;
+  title: string;
+}
+
+function loadUsers(): User[] {
+  try {
+    const usersDir = path.join(__dirname, '..', '..', '..', 'backend', 'users');
+    const files = fs.readdirSync(usersDir).filter(f => f.endsWith('.json'));
+    const users: User[] = [];
+
+    files.forEach(file => {
+      const filePath = path.join(usersDir, file);
+      const content = fs.readFileSync(filePath, 'utf-8');
+      users.push(JSON.parse(content));
+    });
+
+    return users;
+  } catch (error) {
+    console.error('Error loading users:', error);
+    return [];
+  }
+}
+
+async function getAutoAssignSpecialist(): Promise<string> {
+  const users = loadUsers();
+  const specialists = users.filter(u => u.title === 'Operations Specialist');
+
+  if (specialists.length === 0) return '';
+
+  const ticketCounts = await Promise.all(
+    specialists.map(async spec => ({
+      fullName: spec.fullName,
+      count: await Ticket.countDocuments({ assigned_to: spec.fullName })
+    }))
+  );
+
+  ticketCounts.sort((a, b) => {
+    if (a.count !== b.count) return a.count - b.count;
+    return a.fullName.localeCompare(b.fullName);
+  });
+
+  return ticketCounts[0].fullName;
+}
 
 export async function POST(req: Request, res: Response) {
   try {
@@ -18,6 +66,8 @@ export async function POST(req: Request, res: Response) {
 
     await connectDB();
 
+    const assigned_to = await getAutoAssignSpecialist();
+
     const ticket = await Ticket.create({
       message_id,
       received_at: new Date(received_at),
@@ -26,7 +76,8 @@ export async function POST(req: Request, res: Response) {
       subject,
       body: messageBody,
       ...triageResult,
-      status: 'pending',
+      status: 'open',
+      assigned_to,
     });
 
     return res.status(201).json(ticket);

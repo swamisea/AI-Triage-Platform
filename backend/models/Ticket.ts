@@ -13,7 +13,8 @@ export interface ITicket extends Document {
   priority_reason: string;
   suggested_owner: string;
   draft_reply: string;
-  status: 'pending' | 'approved' | 'edited' | 'reassigned';
+  status: 'open' | 'in_progress' | 'closed';
+  assigned_to: string;
   created_at: Date;
   updated_at: Date;
 }
@@ -30,7 +31,10 @@ const TicketSchema = new Schema<ITicket>(
     signals: { type: [String], required: true },
     priority: {
       type: String,
-      enum: ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'],
+      enum: {
+        values: ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'],
+        message: 'Invalid priority value. Must be one of: CRITICAL, HIGH, MEDIUM, LOW',
+      },
       required: true,
     },
     priority_reason: { type: String, required: true },
@@ -38,8 +42,16 @@ const TicketSchema = new Schema<ITicket>(
     draft_reply: { type: String, required: true },
     status: {
       type: String,
-      enum: ['pending', 'approved', 'edited', 'reassigned'],
-      default: 'pending',
+      enum: {
+        values: ['open', 'in_progress', 'closed'],
+        message: 'Invalid status value. Must be one of: open, in_progress, closed',
+      },
+      default: 'open',
+      required: false,
+    },
+    assigned_to: {
+      type: String,
+      default: '',
     },
   },
   {

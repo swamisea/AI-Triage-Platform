@@ -56,7 +56,7 @@ interface DataRowProps {
 
 function DataRow({ ticket, isExpanded, onExpand, onUpdate }: DataRowProps) {
   const [loading, setLoading] = useState(false);
-  const isApproved = ticket.status !== 'pending';
+  const isApproved = ticket.status === 'closed';
   const av = avatarStyle(ticket.sender_name);
 
   async function requeue() {
@@ -77,6 +77,16 @@ function DataRow({ ticket, isExpanded, onExpand, onUpdate }: DataRowProps) {
     } finally {
       setLoading(false);
     }
+  }
+
+  function statusBadgeStyle(status: string) {
+    if (status === 'in_progress') return { background: '#fff3bf', color: '#856404' };
+    if (status === 'open') return { background: '#e7f5ff', color: '#004085' };
+    return { background: '#f1f3f5', color: '#495057' };
+  }
+
+  function statusLabel(status: string) {
+    return status === 'in_progress' ? 'In Progress' : status === 'open' ? 'Open' : 'Closed';
   }
 
   return (
@@ -100,6 +110,14 @@ function DataRow({ ticket, isExpanded, onExpand, onUpdate }: DataRowProps) {
       <td className={`col-question${isApproved ? ' dimmed' : ''}`}>{ticket.subject}</td>
       <td className="col-category">{ticket.category}</td>
       <td className="col-category">{ticket.suggested_owner}</td>
+      <td className="col-category" style={{ fontSize: '12px' }}>
+        <span style={{ ...statusBadgeStyle(ticket.status), padding: '4px 8px', borderRadius: '3px', display: 'inline-block' }}>
+          {statusLabel(ticket.status)}
+        </span>
+      </td>
+      <td className="col-category" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+        {ticket.assigned_to || '—'}
+      </td>
       <td className="col-age">{timeAgo(ticket.received_at)}</td>
       <td>
         {isApproved ? (
@@ -129,30 +147,34 @@ interface ExpandedRowProps {
   onCollapse: () => void;
 }
 
+const EMPLOYEE_NAMES = ['Sarah Johnson', 'Michael Chen', 'Emma Rodriguez'];
+
 function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
   const [draft, setDraft] = useState(ticket.draft_reply);
   const [owner, setOwner] = useState(ticket.suggested_owner);
+  const [status, setStatus] = useState(ticket.status);
+  const [assigned, setAssigned] = useState(ticket.assigned_to || '');
   const [loading, setLoading] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [synthesizedRule, setSynthesizedRule] = useState<string | null>(null);
 
-  async function patch(status: string) {
+  async function patch(newStatus: string) {
     setLoading(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, draft_reply: draft, suggested_owner: owner }),
+        body: JSON.stringify({ status: newStatus, draft_reply: draft, suggested_owner: owner, assigned_to: assigned || null }),
       });
       if (!res.ok) throw new Error();
       const updated = await res.json();
       onUpdate(ticket._id, updated);
       onCollapse();
       notifications.show({
-        message: status === 'approved' ? 'Reply approved and sent' : 'Ticket dismissed',
+        message: newStatus === 'approved' ? 'Reply approved and sent' : 'Ticket dismissed',
         color: 'teal',
         autoClose: 2500,
       });
@@ -160,6 +182,44 @@ function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
       notifications.show({ message: 'Failed to update ticket', color: 'red' });
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function updateTicketStatus(newStatus: 'open' | 'in_progress' | 'closed') {
+    setStatus(newStatus);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus, draft_reply: draft, suggested_owner: owner, assigned_to: assigned || null }),
+      });
+      if (!res.ok) throw new Error();
+      const updated = await res.json();
+      onUpdate(ticket._id, updated);
+      notifications.show({ message: `Status updated to ${newStatus}`, color: 'teal', autoClose: 2500 });
+    } catch {
+      notifications.show({ message: 'Failed to update status', color: 'red' });
+      setStatus(ticket.status);
+    }
+  }
+
+  async function updateAssignedTo(newAssigned: string) {
+    setAssigned(newAssigned);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const res = await fetch(`${apiUrl}/api/tickets/${ticket._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: status, draft_reply: draft, suggested_owner: owner, assigned_to: newAssigned || null }),
+      });
+      if (!res.ok) throw new Error();
+      const updated = await res.json();
+      onUpdate(ticket._id, updated);
+      notifications.show({ message: 'Assignee updated', color: 'teal', autoClose: 2500 });
+    } catch {
+      notifications.show({ message: 'Failed to update assignee', color: 'red' });
+      setAssigned(ticket.assigned_to || '');
     }
   }
 
@@ -172,7 +232,7 @@ function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
         headers: { 'Content-Type': 'application/json' },
       });
       if (!res.ok) throw new Error();
-      onUpdate(ticket._id, { status: 'deleted' } as Partial<Ticket>);
+      onUpdate(ticket._id, { _deleted: true } as Partial<Ticket>);
       onCollapse();
       notifications.show({ message: 'Ticket deleted', color: 'teal', autoClose: 2500 });
     } catch {
@@ -184,7 +244,7 @@ function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
 
   return (
     <tr className="expand-row">
-      <td colSpan={6}>
+      <td colSpan={8}>
         <div style={{ borderTop: '1px solid var(--line-soft)', gridTemplateColumns: '1fr', gap: '20px', padding: '14px 20px 16px', display: 'grid' }}>
           <div>
             <div className="expand-row-label">Message</div>
@@ -206,6 +266,31 @@ function ExpandedRow({ ticket, onUpdate, onCollapse }: ExpandedRowProps) {
             <div>
               <div className="expand-row-label">Reason</div>
               <div className="reason-text">"{ticket.priority_reason}"</div>
+            </div>
+            <div>
+              <div className="expand-row-label">Status</div>
+              <select
+                className="owner-select"
+                value={status}
+                onChange={(e) => updateTicketStatus(e.target.value as 'open' | 'in_progress' | 'closed')}
+              >
+                <option value="open">Open</option>
+                <option value="in_progress">In Progress</option>
+                <option value="closed">Closed</option>
+              </select>
+            </div>
+            <div>
+              <div className="expand-row-label">Assigned to</div>
+              <select
+                className="owner-select"
+                value={assigned}
+                onChange={(e) => updateAssignedTo(e.target.value)}
+              >
+                <option value="">— Unassigned —</option>
+                {EMPLOYEE_NAMES.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
             </div>
             <div>
               <div className="expand-row-label">Route to</div>
@@ -339,6 +424,8 @@ export default function TriageTable({ tickets, onUpdate }: TriageTableProps) {
             <th>Question</th>
             <th style={{ width: 160 }}>Category</th>
             <th style={{ width: 170 }}>Owner</th>
+            <th style={{ width: 110 }}>Status</th>
+            <th style={{ width: 120 }}>Assigned to</th>
             <th className="col-age" style={{ width: 64 }}>Age</th>
             <th style={{ width: 100 }}></th>
           </tr>
@@ -347,7 +434,7 @@ export default function TriageTable({ tickets, onUpdate }: TriageTableProps) {
           {groups.flatMap(({ priority, rows }) => {
             const groupHeader = (
               <tr key={`group-${priority}`} className="group-row">
-                <td colSpan={6}>
+                <td colSpan={8}>
                   <span className={`priority-chip ${priority.toLowerCase()}`}>
                     <span>●</span>
                     {priority.charAt(0) + priority.slice(1).toLowerCase()}
@@ -359,7 +446,7 @@ export default function TriageTable({ tickets, onUpdate }: TriageTableProps) {
 
             const dataRows = rows.flatMap((ticket) => {
               const isExpanded = expandedId === ticket._id;
-              const isApproved = ticket.status !== 'pending';
+              const isApproved = ticket.status === 'closed';
 
               const dataRow = (
                 <DataRow
